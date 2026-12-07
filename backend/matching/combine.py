@@ -1,5 +1,6 @@
 from backend.matching.structured import compatible, structured_score
 from backend.matching.text import embed_profiles, text_score
+from backend.matching.explain import explain
 
 W_STRUCT, W_TEXT = 0.7, 0.3        # sliders matter more; text breaks ties
 TEXT_LOW, TEXT_HIGH = 0.15, 0.65   # typical cosine range for this model
@@ -34,6 +35,7 @@ def top_matches(me: dict, profiles: list[dict], k: int = 5) -> list[dict]:
             "score": round(total, 3),
             "structured": round(s, 3),
             "text": None if t is None else round(t, 3),
+            "why": explain(me, p),
         })
     results.sort(key=lambda r: r["score"], reverse=True)
     return results[:k]
