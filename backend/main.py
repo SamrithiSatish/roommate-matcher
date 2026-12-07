@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from backend.db import supabase
 from backend.models import ProfileIn
+from backend.matching.combine import top_matches
 
 app = FastAPI(title="Roommate Matcher API")
 
@@ -27,3 +28,11 @@ def delete_profile(email: str):
     if not res.data:
         raise HTTPException(status_code=404, detail="Profile not found")
     return {"deleted": email}
+
+@app.get("/matches/{email}")
+def get_matches(email: str, k: int = 5):
+    profiles = supabase.table("profiles").select("*").execute().data
+    me = next((p for p in profiles if p["email"] == email.lower()), None)
+    if me is None:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return top_matches(me, profiles, k)
