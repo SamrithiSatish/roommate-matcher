@@ -52,6 +52,24 @@ def verify_code(body: VerifyIn):
         raise HTTPException(status_code=401, detail="Wrong or expired code")
     return {"access_token": res.session.access_token, "email": email}
 
+def connections_for(email: str):
+    """Who I've asked to connect with, and who has asked me."""
+    sent = {r["target_email"] for r in supabase.table("connections")
+            .select("target_email").eq("requester_email", email).execute().data}
+    received = {r["requester_email"] for r in supabase.table("connections")
+                .select("requester_email").eq("target_email", email).execute().data}
+    return sent, received
+
+
+def status_of(other: str, sent: set, received: set):
+    if other in sent and other in received:
+        return "mutual"
+    if other in sent:
+        return "sent"
+    if other in received:
+        return "received"
+    return None
+
 
 # ---------- Signed-in users only ----------
 
@@ -83,4 +101,49 @@ def my_matches(k: int = 5, email: str = Depends(current_email)):
     me = next((p for p in profiles if p["email"] == email), None)
     if me is None:
         raise HTTPException(status_code=404, detail="Profile not found")
-    return top_matches(me, profiles, k)
+
+    matches = top_matches(me, profiles, k)
+    sent, received = connections_for(email)
+    email_by_id = {p["id"]: p["email"] for p in profiles}
+    for m in matches:
+        other = email_by_id[m["id"]]
+        m["status"] = status_of(other, sent, received)
+        m["contact"] = other if m["status"] == "mutual" else None   # only revealed when mutual
+    return matches
+
+@app.post("/me/connect/{profile_id}")
+def connect(profile_id: str, email: str = Depends(current_email)):
+    target = supabase.table("profiles").select("email").eq("id", profile_id).execute().data
+    if not target:
+        raise HTTPException(status_code=404, detail="That student no longer exists")
+    target_email = target[0]["email"]
+    if target_email == email:
+        raise HTTPException(status_code=400, detail="You can't connect with yourself")
+    if not supabase.table("profiles").select("email").eq("email", email).execute().data:
+        raise HTTPException(status_code=404, detail="Fill in the questionnaire first")
+
+    supabase.table("connections").upsert(
+        {"requester_email": email, "target_email": target_email},
+        on_conflict="requester_email,target_email").execute()
+
+    sent, received = connections_for(email)
+    status = status_of(target_email, sent, received)
+    return {"status": status, "contact": target_email if status == "mutual" else None}
+
+
+@app.get("/me/connections")
+def my_connections(email: str = Depends(current_email)):
+    sent, received = connections_for(email)
+    result = {"mutual": [], "received": [], "sent": []}
+    others = sent | received
+    if not others:
+        return result
+    rows = (supabase.table("profiles").select("id,email,name,year")
+            .in_("email", list(others)).execute().data)
+    for p in rows:
+        s = status_of(p["email"], sent, received)
+        item = {"id": p["id"], "name": p["name"], "year": p["year"]}
+        if s == "mutual":
+            item["contact"] = p["email"]
+        result[s].append(item)
+    return result
