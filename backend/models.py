@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field, field_validator
 SCORED = ["bedtime", "waketime", "cleanliness", "noise", "guests", "study_in_room", "aircon"]
 
 class ProfileIn(BaseModel):
-    email: str
+    email: str | None = None   # filled in from the sign-in, not the form
     name: str = Field(min_length=1, max_length=80)
     year: int = Field(ge=1, le=5)
     room_gender: Literal["male", "female"]
