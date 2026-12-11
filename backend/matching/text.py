@@ -1,26 +1,35 @@
+import os
 from functools import lru_cache
+
 import numpy as np
-from sentence_transformers import SentenceTransformer
+from fastembed import TextEmbedding
+
+MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"   # same model as before
+CACHE_DIR = os.getenv("MODEL_CACHE", "models")
+
+_vectors: dict[str, np.ndarray] = {}   # text -> embedding, reused between requests
 
 
 @lru_cache(maxsize=1)
 def get_model():
-    # Loaded once, then reused. The first run downloads ~90MB.
-    return SentenceTransformer("all-MiniLM-L6-v2")
+    return TextEmbedding(MODEL_NAME, cache_dir=CACHE_DIR)
+
+
+def _embed(texts: list[str]) -> list:
+    """Embed only texts we haven't seen before; reuse the rest."""
+    missing = [t for t in set(texts) if t and t not in _vectors]
+    if missing:
+        for t, v in zip(missing, get_model().embed(missing)):
+            _vectors[t] = v / np.linalg.norm(v)
+    return [_vectors.get(t) if t else None for t in texts]
 
 
 def embed_profiles(profiles: list[dict]) -> dict:
-    """Embed every profile's two text answers in one batch."""
-    model = get_model()
     about = [(p.get("about_me") or "").strip() for p in profiles]
     ideal = [(p.get("ideal_roommate") or "").strip() for p in profiles]
-    about_vecs = model.encode(about, normalize_embeddings=True)
-    ideal_vecs = model.encode(ideal, normalize_embeddings=True)
+    about_vecs, ideal_vecs = _embed(about), _embed(ideal)
     return {
-        p["email"]: {
-            "about": about_vecs[i] if about[i] else None,
-            "ideal": ideal_vecs[i] if ideal[i] else None,
-        }
+        p["email"]: {"about": about_vecs[i], "ideal": ideal_vecs[i]}
         for i, p in enumerate(profiles)
     }
 
