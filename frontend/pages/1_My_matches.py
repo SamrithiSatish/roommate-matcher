@@ -1,12 +1,11 @@
-import os
-import requests
 import streamlit as st
-
-API_URL = os.getenv("API_URL", "http://localhost:8000")
+from auth_ui import api, require_login
 
 st.set_page_config(page_title="My matches", page_icon="🤝")
 st.title("🤝 My matches")
 st.caption("Your most compatible roommates, and why.")
+
+email = require_login()
 
 
 def label(score: float) -> str:
@@ -17,19 +16,12 @@ def label(score: float) -> str:
     return "🙂 Possible match"
 
 
-email = st.text_input("Your NTU email", placeholder="yourname@e.ntu.edu.sg")
-
-if st.button("Show my matches", disabled=not email):
+if st.button("Show my matches", type="primary"):
     with st.spinner("Finding your best matches..."):
-        try:
-            r = requests.get(f"{API_URL}/matches/{email.strip().lower()}",
-                             params={"k": 5}, timeout=60)
-        except requests.RequestException:
-            st.error("Can't reach the server. Is the backend running?")
-            st.stop()
+        r = api("GET", "/me/matches", params={"k": 5})
 
     if r.status_code == 404:
-        st.warning("No profile found for that email. Fill in the questionnaire first.")
+        st.warning("You haven't filled in the questionnaire yet. Open **app** in the sidebar.")
     elif r.status_code != 200:
         st.error(f"Something went wrong ({r.status_code}). Please try again.")
     elif not r.json():

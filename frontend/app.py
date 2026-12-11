@@ -1,11 +1,7 @@
-import os
-import requests
 import streamlit as st
+from auth_ui import api, require_login
 
-API_URL = os.getenv("API_URL", "http://localhost:8000")
 IMPORTANCE = ["Not much", "Somewhat", "A lot"]
-
-# NTU undergraduate halls of residence
 HALLS = [f"Hall {i}" for i in range(1, 17)] + [
     "Crescent", "Pioneer", "Binjai", "Tanjong", "Banyan", "Tamarind", "Saraca",
 ]
@@ -13,6 +9,8 @@ HALLS = [f"Hall {i}" for i in range(1, 17)] + [
 st.set_page_config(page_title="NTU Roommate Matcher", page_icon="🏠")
 st.title("🏠 NTU Roommate Matcher")
 st.caption("About 3 minutes. Your answers are only used to suggest compatible roommates.")
+
+email = require_login()
 
 
 def scaled_question(label, options, key):
@@ -26,7 +24,6 @@ def scaled_question(label, options, key):
 
 with st.form("profile_form"):
     st.subheader("About you")
-    email = st.text_input("NTU email", placeholder="yourname@e.ntu.edu.sg")
     name = st.text_input("Name")
     year = st.selectbox("Year of study", [1, 2, 3, 4, 5])
     room_gender = st.radio("Room gender", ["female", "male"], horizontal=True)
@@ -64,7 +61,7 @@ with st.form("profile_form"):
 
 if submitted:
     payload = {
-        "email": email, "name": name, "year": year, "room_gender": room_gender,
+        "name": name, "year": year, "room_gender": room_gender,
         "halls": halls, "smoker": smoker, "ok_with_smoker": ok_with_smoker,
         "bedtime": bedtime, "waketime": waketime, "cleanliness": cleanliness,
         "noise": noise, "guests": guests, "study_in_room": study, "aircon": aircon,
@@ -73,15 +70,19 @@ if submitted:
                        "aircon": i_aircon},
         "about_me": about_me, "ideal_roommate": ideal, "consent": consent,
     }
-    try:
-        r = requests.post(f"{API_URL}/profiles", json=payload, timeout=10)
-        if r.status_code == 200:
-            st.success("Profile saved! We'll let you know when matches are ready.")
-            st.balloons()
-        elif r.status_code == 422:
-            for err in r.json()["detail"]:
-                st.error(err["msg"].replace("Value error, ", ""))
-        else:
-            st.error(f"Something went wrong ({r.status_code}). Please try again.")
-    except requests.RequestException:
-        st.error("Can't reach the server. Is the backend running?")
+    r = api("POST", "/me/profile", json=payload)
+    if r.status_code == 200:
+        st.success("Profile saved! Open **My matches** in the sidebar to see your matches.")
+        st.balloons()
+    elif r.status_code == 422:
+        for err in r.json()["detail"]:
+            st.error(err["msg"].replace("Value error, ", ""))
+    else:
+        st.error(f"Something went wrong ({r.status_code}). Please try again.")
+
+with st.expander("Delete my data"):
+    st.write("This permanently removes your profile and answers.")
+    if st.button("Delete my profile"):
+        r = api("DELETE", "/me/profile")
+        if r.ok:
+            st.success("Your profile has been deleted.")
