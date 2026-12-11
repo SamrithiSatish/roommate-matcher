@@ -16,6 +16,15 @@ def label(score: float) -> str:
     return "🙂 Possible match"
 
 
+def rate(m: dict, value: int):
+    r = api("POST", f"/me/feedback/{m['id']}", json={"rating": value})
+    if r.ok:
+        m["my_rating"] = value
+        st.rerun()
+    else:
+        st.error("Couldn't save your feedback. Please try again.")
+
+
 def load_matches():
     with st.spinner("Finding your best matches..."):
         r = api("GET", "/me/matches", params={"k": 5})
@@ -47,6 +56,16 @@ for i, m in enumerate(matches or [], start=1):
             with st.expander("About them"):
                 st.write(m["about_me"])
 
+        # Feedback buttons
+        current = m.get("my_rating")
+        st.caption("Is this a good suggestion?")
+        col_up, col_down, _ = st.columns([1, 1, 4])
+        if col_up.button("👍 Yes" + (" ✓" if current == 1 else ""), key=f"up_{m['id']}"):
+            rate(m, 1)
+        if col_down.button("👎 No" + (" ✓" if current == -1 else ""), key=f"down_{m['id']}"):
+            rate(m, -1)
+
+        # Connection status
         if m["status"] == "mutual":
             st.success(f"🎉 It's a match! Contact: **{m['contact']}**")
         elif m["status"] == "sent":
