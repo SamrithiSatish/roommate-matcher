@@ -5,8 +5,8 @@ from backend.db import supabase
 bearer = HTTPBearer(auto_error=False)
 
 
-def current_email(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> str:
-    """Reads the signed-in user's email from their access token."""
+def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    """The signed-in Supabase user, read from their access token."""
     if creds is None:
         raise HTTPException(status_code=401, detail="Please sign in")
     try:
@@ -15,4 +15,8 @@ def current_email(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) 
         raise HTTPException(status_code=401, detail="Session expired. Please sign in again")
     if not user or not user.email:
         raise HTTPException(status_code=401, detail="Please sign in")
+    return user
+
+
+def current_email(user=Depends(current_user)) -> str:
     return user.email.lower()

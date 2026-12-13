@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
-from backend.auth import current_email
+from backend.auth import current_email, current_user
 from backend.db import auth_client, supabase
 from backend.matching.combine import match_score, top_matches
 from backend.matching.text import embed_profiles
@@ -100,8 +100,12 @@ def get_my_profile(email: str = Depends(current_email)):
 
 
 @app.delete("/me/profile")
-def delete_my_profile(email: str = Depends(current_email)):
+def delete_my_profile(user=Depends(current_user)):
+    email = user.email.lower()
+    # Deleting the profile also removes connections and feedback (on delete cascade)
     supabase.table("profiles").delete().eq("email", email).execute()
+    # Remove the sign-in account too, so nothing about this person is left
+    supabase.auth.admin.delete_user(user.id)
     return {"deleted": True}
 
 
